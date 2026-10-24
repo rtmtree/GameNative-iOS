@@ -1,1 +1,3 @@
 GameNative.xcodeproj/
+Vendor/
+gn-download-ffi/target/

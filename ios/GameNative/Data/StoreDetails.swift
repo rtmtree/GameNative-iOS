@@ -20,17 +20,32 @@ struct StoreDetails: Equatable {
 }
 
 enum StoreDetailsService {
-    private static var cache: [Int: StoreDetails] = [:]
+    private static var cache: [String: StoreDetails] = [:]
 
-    static func cached(_ appID: Int) -> StoreDetails? { cache[appID] }
+    static func cached(_ id: String) -> StoreDetails? { cache[id] }
 
-    /// The review score comes from the app's PICS record, as GameNative's does;
-    /// the store adds the description, media and genres.
-    static func load(_ appID: Int, reviewPercentage: Int?) async -> StoreDetails {
-        if let hit = cache[appID] { return hit }
-        var details = await appDetails(appID) ?? StoreDetails()
-        details.reviewPercentage = reviewPercentage
-        cache[appID] = details
+    /// What the store's own library record already says: GOG, Epic and Amazon carry their
+    /// description, genres and screenshots in it.
+    static func local(_ game: LibraryGame) -> StoreDetails {
+        var details = StoreDetails()
+        details.description = game.summary ?? ""
+        details.developer = game.developer
+        details.tags = game.genres
+        details.screenshots = game.screenshots
+        details.reviewPercentage = game.reviewPercentage
+        return details
+    }
+
+    /// Steam's page comes from the public store, with the review score from the app's PICS
+    /// record as GameNative's does; the other stores' pages are their library records.
+    static func load(_ game: LibraryGame) async -> StoreDetails {
+        if let hit = cache[game.id] { return hit }
+        var details = local(game)
+        if let appID = game.steamAppID, let store = await appDetails(appID) {
+            details = store
+            details.reviewPercentage = game.reviewPercentage
+        }
+        cache[game.id] = details
         return details
     }
 

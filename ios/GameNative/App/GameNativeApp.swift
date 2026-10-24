@@ -24,6 +24,7 @@ struct RootView: View {
     private enum HomeDestination { case library, downloads }
 
     @State private var session = SteamSession.shared
+    @State private var signIn = StoreSignIn.shared
     @State private var prefs = Prefs.shared
     @State private var route: Route = .home
     @State private var destination: HomeDestination = .library
@@ -48,16 +49,26 @@ struct RootView: View {
                         case .library:
                             LibraryScreen(onSettings: { route = .settings },
                                           onDownloads: { destination = .downloads },
-                                          onSignIn: signIn)
+                                          onSteamSignIn: steamSignIn)
                         case .downloads:
                             DownloadsScreen(onBack: { destination = .library })
                                 .transition(.move(edge: .trailing))
                         }
                     case .settings:
-                        SettingsScreen(onBack: { route = .home }, onSignIn: signIn)
+                        SettingsScreen(onBack: { route = .home }, onSignIn: steamSignIn)
                             .transition(.move(edge: .trailing))
                     }
                 }
+            }
+            .overlay(alignment: .bottom) {
+                if let message = signIn.message {
+                    Snackbar(text: message) { signIn.message = nil }
+                        .padding(.bottom, 16)
+                }
+            }
+            .fullScreenCover(item: $signIn.presenting) { source in
+                StoreSignInSheet(source: source)
+                    .preferredColorScheme(.dark)
             }
             .environment(\.windowSize, geometry.size)
             .environment(\.safeInsets, geometry.safeAreaInsets)
@@ -73,10 +84,12 @@ struct RootView: View {
 
     private var needsLogin: Bool {
         if session.isLoggedIn { return false }
+        // Signing in to another store from the login screen counts as getting past it.
+        if !showingLogin && Stores.all.contains(where: { $0.source != .custom && $0.isLoggedIn }) { return false }
         return showingLogin || !prefs.skippedLogin
     }
 
-    private func signIn() {
+    private func steamSignIn() {
         if session.isLoggedIn {
             session.isOffline = false
             Task { await session.refreshLibrary(force: true) }

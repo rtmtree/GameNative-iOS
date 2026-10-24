@@ -8,14 +8,14 @@ enum DownloadStatus: String, Codable {
 
 /// `DownloadItemState`: one row of the Downloads screen.
 struct DownloadItem: Identifiable, Equatable {
-    let appID: Int
+    let id: String
+    let source: GameSource
     var name: String
     var status: DownloadStatus
-    var progress: SteamDownloader.Progress?
+    var progress: InstallProgress?
     var message: String?
     var startedAt = Date()
 
-    var id: Int { appID }
     var canPause: Bool { status == .downloading }
     var canResume: Bool { status == .paused || status == .resumable || status == .failed }
     var canCancel: Bool { status == .downloading || status == .paused || status == .resumable || status == .failed }
@@ -24,203 +24,235 @@ struct DownloadItem: Identifiable, Equatable {
 
 /// A finished install, remembered across launches.
 struct InstallRecord: Codable, Equatable {
-    let appID: Int
+    let id: String
+    let source: GameSource
     var folderName: String
     var launchExecutables: [String]
     var sizeBytes: Int64
     var installedAt: Date
+    var metadata: [String: String] = [:]
 }
 
-/// Downloads Steam games into `Documents/steamapps/common/<installdir>`, the
-/// same layout Steam uses on a PC, so the folder is recognisable in Files.
+/// Runs installs for every store and remembers what is installed where. Each store lays out
+/// its own folder under Documents (`steamapps/common`, `GOG/games/common`, `Epic/games`,
+/// `Amazon/games`) as GameNative does on Android, so installs are visible in Files.
 ///
-/// Pausing keeps what has arrived: every finished file is at its final name
-/// and the downloader skips it, so resuming is running the download again.
+/// Pausing keeps what has arrived: every engine skips the files already complete, so resuming
+/// is running the install again.
 @Observable
 final class DownloadManager {
     static let shared = DownloadManager()
 
-    private(set) var items: [Int: DownloadItem] = [:]
-    private(set) var installs: [Int: InstallRecord] = [:]
-    /// Folders of downloads that stopped partway, so a pause survives a
-    /// relaunch.
-    private var partialFolders: [Int: String] = [:]
+    private(set) var items: [String: DownloadItem] = [:]
+    private(set) var installs: [String: InstallRecord] = [:]
+    /// Folders of installs that stopped partway, so a pause survives a relaunch.
+    private var partialFolders: [String: String] = [:]
 
-    private var tasks: [Int: Task<Void, Never>] = [:]
-    private var pausing: Set<Int> = []
+    private var tasks: [String: Task<Void, Never>] = [:]
+    private var pausing: Set<String> = []
 
     private init() {
-        installs = Self.load([Int: InstallRecord].self, from: "installs.json") ?? [:]
-        partialFolders = Self.load([Int: String].self, from: "partial_downloads.json") ?? [:]
-        for (appID, _) in partialFolders where installs[appID] == nil {
-            let name = SteamSession.shared.game(appID)?.name ?? "App \(appID)"
-            items[appID] = DownloadItem(appID: appID, name: name, status: .resumable)
+        installs = Self.load([String: InstallRecord].self, from: "installs_v2.json") ?? [:]
+        partialFolders = Self.load([String: String].self, from: "partial_downloads_v2.json") ?? [:]
+        migrateFirstBuild()
+        for (id, _) in partialFolders where installs[id] == nil {
+            let source = GameSource.allCases.first { id.hasPrefix($0.prefix + "_") } ?? .steam
+            items[id] = DownloadItem(id: id, source: source, name: Stores.game(id)?.name ?? id, status: .resumable)
         }
         pruneMissingInstalls()
     }
 
     // MARK: - Queries
 
-    static var commonFolder: URL {
-        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("steamapps/common", isDirectory: true)
+    func isInstalled(_ id: String) -> Bool {
+        installs[id] != nil || id.hasPrefix(GameSource.custom.prefix + "_")
     }
 
-    func isInstalled(_ appID: Int) -> Bool { installs[appID] != nil }
-
-    func folder(for appID: Int) -> URL? {
-        installs[appID].map { Self.commonFolder.appendingPathComponent($0.folderName, isDirectory: true) }
+    func folder(for game: LibraryGame) -> URL {
+        if game.source == .custom { return Stores.custom.folder(for: game) }
+        let name = installs[game.id]?.folderName ?? partialFolders[game.id]
+            ?? Stores.store(game.source).installFolderName(for: game)
+        return LibraryFolders.root(game.source).appendingPathComponent(name, isDirectory: true)
     }
 
-    func item(_ appID: Int) -> DownloadItem? { items[appID] }
+    func installedFolder(for game: LibraryGame) -> URL? {
+        isInstalled(game.id) ? folder(for: game) : nil
+    }
+
+    func item(_ id: String) -> DownloadItem? { items[id] }
 
     var orderedItems: [DownloadItem] {
         items.values.sorted { $0.startedAt > $1.startedAt }
     }
 
-    func installedGame(_ appID: Int) -> InstalledGame? {
-        guard let record = installs[appID], let folder = folder(for: appID) else { return nil }
-        let session = SteamSession.shared
-        return InstalledGame(appID: appID,
-                             name: session.game(appID)?.name ?? folder.lastPathComponent,
-                             folder: folder,
-                             launchExecutables: record.launchExecutables,
-                             steamID: session.steamID,
-                             accountName: session.account?.accountName)
+    func installedGame(_ game: LibraryGame) -> InstalledGame? {
+        guard isInstalled(game.id) else { return nil }
+        let folder = folder(for: game)
+        let executables = installs[game.id]?.launchExecutables ?? CustomGamesStore.executables(in: folder)
+        return InstalledGame(id: game.id, source: game.source, name: game.name, folder: folder,
+                             launchExecutables: executables, metadata: game.extra.merging(installs[game.id]?.metadata ?? [:]) { $1 },
+                             steamID: SteamSession.shared.steamID, accountName: SteamSession.shared.account?.accountName)
     }
 
     // MARK: - Actions
 
-    func download(_ game: SteamGame) {
-        guard tasks[game.appID] == nil, !isInstalled(game.appID) else { return }
-        let session = SteamSession.shared
-        guard let token = session.refreshToken, let steamID = session.steamID else { return }
+    func download(_ game: LibraryGame) {
+        guard tasks[game.id] == nil, !isInstalled(game.id) else { return }
+        let store = Stores.store(game.source)
+        guard store.isLoggedIn else { return }
 
-        let appID = game.appID
-        let folderName = partialFolders[appID] ?? Self.folderName(for: game)
-        partialFolders[appID] = folderName
+        let id = game.id
+        let folderName = partialFolders[id] ?? store.installFolderName(for: game)
+        partialFolders[id] = folderName
         savePartials()
 
-        var item = items[appID] ?? DownloadItem(appID: appID, name: game.name, status: .downloading)
+        var item = items[id] ?? DownloadItem(id: id, source: game.source, name: game.name, status: .downloading)
         item.status = .downloading
         item.message = nil
-        item.progress = SteamDownloader.Progress(stage: String(localized: "download_connecting"))
-        items[appID] = item
+        item.progress = InstallProgress(stage: String(localized: "download_connecting"))
+        items[id] = item
 
-        let destination = Self.commonFolder.appendingPathComponent(folderName, isDirectory: true)
-        tasks[appID] = Task { [weak self] in
+        let destination = LibraryFolders.root(game.source).appendingPathComponent(folderName, isDirectory: true)
+        var speed = DownloadSpeedometer()
+        tasks[id] = Task { [weak self] in
             do {
-                try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
-                let client = SteamCMClient()
-                defer { client.disconnect() }
-                try await SteamSession.logOn(client, steamID: steamID, token: token)
-                let downloader = SteamDownloader(client: client)
-                let launchOrder = try await downloader.download(appID: UInt32(appID), into: destination) { progress in
-                    Task { @MainActor in self?.items[appID]?.progress = progress }
+                let outcome = try await store.install(game, into: destination) { progress in
+                    var progress = progress
+                    if progress.bytesTotal > 0, progress.bytesPerSecond == nil {
+                        speed.record(progress.bytesDone)
+                        progress.bytesPerSecond = speed.bytesPerSecond
+                        progress.secondsRemaining = speed.secondsRemaining(toGo: progress.bytesTotal - progress.bytesDone)
+                    }
+                    self?.items[id]?.progress = progress
                 }
-                self?.finish(appID: appID, folderName: folderName, launchOrder: launchOrder, destination: destination)
+                await self?.finish(game: game, folderName: folderName, outcome: outcome, destination: destination)
             } catch {
-                self?.stopped(appID: appID, destination: destination, error: error)
+                self?.stopped(id: id, error: error)
             }
         }
     }
 
-    func pause(_ appID: Int) {
-        pausing.insert(appID)
-        tasks[appID]?.cancel()
+    func pause(_ id: String) {
+        pausing.insert(id)
+        tasks[id]?.cancel()
     }
 
-    func resume(_ appID: Int) {
-        guard let game = SteamSession.shared.game(appID) else { return }
+    func resume(_ id: String) {
+        guard let game = Stores.game(id) else { return }
         download(game)
     }
 
-    /// Stops a download and deletes what it fetched.
-    func cancel(_ appID: Int) {
-        pausing.remove(appID)
-        if let task = tasks[appID] {
+    /// Stops an install and deletes what it fetched.
+    func cancel(_ id: String) {
+        pausing.remove(id)
+        if let task = tasks[id] {
             task.cancel()
         } else {
-            deletePartial(appID)
-            items[appID]?.status = .cancelled
-            items[appID]?.progress = nil
+            deletePartial(id)
+            items[id]?.status = .cancelled
+            items[id]?.progress = nil
         }
     }
 
-    func pauseAll() { items.values.filter(\.canPause).forEach { pause($0.appID) } }
-    func resumeAll() { items.values.filter(\.canResume).forEach { resume($0.appID) } }
-    func cancelAll() { items.values.filter(\.canCancel).forEach { cancel($0.appID) } }
+    func pauseAll() { items.values.filter(\.canPause).forEach { pause($0.id) } }
+    func resumeAll() { items.values.filter(\.canResume).forEach { resume($0.id) } }
+    func cancelAll() { items.values.filter(\.canCancel).forEach { cancel($0.id) } }
 
     func clearFinished() {
         items = items.filter { !$0.value.isFinished }
     }
 
-    func uninstall(_ appID: Int) {
-        if let folder = folder(for: appID) { try? FileManager.default.removeItem(at: folder) }
-        installs[appID] = nil
-        items[appID] = nil
+    func uninstall(_ game: LibraryGame) {
+        if game.source == .custom {
+            Stores.custom.delete(game)
+            return
+        }
+        try? FileManager.default.removeItem(at: folder(for: game))
+        installs[game.id] = nil
+        items[game.id] = nil
         saveInstalls()
+    }
+
+    /// Fetches what changed since the install, as GameNative's Verify Files / Update do: every
+    /// engine re-checks each file against the store's current manifest and fetches the rest.
+    func verify(_ game: LibraryGame) {
+        guard let record = installs[game.id], tasks[game.id] == nil else { return }
+        partialFolders[game.id] = record.folderName
+        installs[game.id] = nil
+        saveInstalls()
+        download(game)
     }
 
     // MARK: - Completion
 
-    private func finish(appID: Int, folderName: String, launchOrder: [String], destination: URL) {
-        tasks[appID] = nil
-        let size = Self.folderSize(destination)
-        installs[appID] = InstallRecord(appID: appID, folderName: folderName, launchExecutables: launchOrder,
-                                        sizeBytes: size, installedAt: Date())
-        partialFolders[appID] = nil
+    private func finish(game: LibraryGame, folderName: String, outcome: InstallOutcome, destination: URL) async {
+        let id = game.id
+        tasks[id] = nil
+        let size = await Task.detached { Self.folderSize(destination) }.value
+        installs[id] = InstallRecord(id: id, source: game.source, folderName: folderName,
+                                     launchExecutables: outcome.launchExecutables, sizeBytes: size,
+                                     installedAt: Date(), metadata: outcome.metadata)
+        partialFolders[id] = nil
         saveInstalls()
         savePartials()
-        items[appID]?.status = .completed
-        items[appID]?.progress = SteamDownloader.Progress(stage: String(localized: "download_complete"),
-                                                         bytesDone: size, bytesTotal: size)
+        items[id]?.status = .completed
+        items[id]?.progress = InstallProgress(stage: String(localized: "download_complete"), bytesDone: size, bytesTotal: size)
     }
 
-    private func stopped(appID: Int, destination: URL, error: Error) {
-        tasks[appID] = nil
+    private func stopped(id: String, error: Error) {
+        tasks[id] = nil
         let cancelled = error is CancellationError || (error as? URLError)?.code == .cancelled
-        if cancelled, pausing.remove(appID) != nil {
-            items[appID]?.status = .paused
+        if cancelled, pausing.remove(id) != nil {
+            items[id]?.status = .paused
         } else if cancelled {
-            deletePartial(appID)
-            items[appID]?.status = .cancelled
-            items[appID]?.progress = nil
+            deletePartial(id)
+            items[id]?.status = .cancelled
+            items[id]?.progress = nil
         } else {
-            SteamLog.log("download of \(appID) failed: \(error.localizedDescription)")
-            items[appID]?.status = .failed
-            items[appID]?.message = error.localizedDescription
+            items[id]?.status = .failed
+            items[id]?.message = error.localizedDescription
         }
     }
 
-    private func deletePartial(_ appID: Int) {
-        if let name = partialFolders[appID] {
-            try? FileManager.default.removeItem(at: Self.commonFolder.appendingPathComponent(name))
+    private func deletePartial(_ id: String) {
+        if let name = partialFolders[id] {
+            let source = GameSource.allCases.first { id.hasPrefix($0.prefix + "_") } ?? .steam
+            try? FileManager.default.removeItem(at: LibraryFolders.root(source).appendingPathComponent(name))
         }
-        partialFolders[appID] = nil
+        partialFolders[id] = nil
         savePartials()
     }
 
     /// An install whose folder was deleted from Files is not installed.
     private func pruneMissingInstalls() {
-        let missing = installs.keys.filter { appID in
-            guard let folder = folder(for: appID) else { return true }
-            return !FileManager.default.fileExists(atPath: folder.path)
+        let missing = installs.values.filter {
+            !FileManager.default.fileExists(atPath: LibraryFolders.root($0.source).appendingPathComponent($0.folderName).path)
         }
         guard !missing.isEmpty else { return }
-        missing.forEach { installs[$0] = nil }
+        missing.forEach { installs[$0.id] = nil }
+        saveInstalls()
+    }
+
+    /// The first build stored Steam installs keyed by appid.
+    private func migrateFirstBuild() {
+        struct OldRecord: Codable {
+            let appID: Int
+            var folderName: String
+            var launchExecutables: [String]
+            var sizeBytes: Int64
+            var installedAt: Date
+        }
+        guard installs.isEmpty, let old = Self.load([Int: OldRecord].self, from: "installs.json") else { return }
+        for record in old.values {
+            installs["STEAM_\(record.appID)"] = InstallRecord(id: "STEAM_\(record.appID)", source: .steam,
+                                                              folderName: record.folderName,
+                                                              launchExecutables: record.launchExecutables,
+                                                              sizeBytes: record.sizeBytes, installedAt: record.installedAt)
+        }
         saveInstalls()
     }
 
     // MARK: - Helpers
-
-    private static func folderName(for game: SteamGame) -> String {
-        let base = game.details?.installDir ?? game.name
-        let cleaned = base.components(separatedBy: CharacterSet(charactersIn: "/\\:?%*|\"<>"))
-            .joined(separator: " ")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        return cleaned.isEmpty ? "App \(game.appID)" : cleaned
-    }
 
     nonisolated static func folderSize(_ url: URL) -> Int64 {
         guard let walker = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.totalFileAllocatedSizeKey]) else { return 0 }
@@ -233,17 +265,16 @@ final class DownloadManager {
 
     /// Free space on the device, as the Storage section shows it.
     static var availableBytes: Int64? {
-        let home = URL(fileURLWithPath: NSHomeDirectory())
-        let values = try? home.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        let values = try? URL(fileURLWithPath: NSHomeDirectory())
+            .resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
         return values?.volumeAvailableCapacityForImportantUsage
     }
 
-    private func saveInstalls() { Self.save(installs, to: "installs.json") }
-    private func savePartials() { Self.save(partialFolders, to: "partial_downloads.json") }
+    private func saveInstalls() { Self.save(installs, to: "installs_v2.json") }
+    private func savePartials() { Self.save(partialFolders, to: "partial_downloads_v2.json") }
 
     private static func storeURL(_ name: String) -> URL? {
-        try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
-                                     appropriateFor: nil, create: true)
+        try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
             .appendingPathComponent(name)
     }
 

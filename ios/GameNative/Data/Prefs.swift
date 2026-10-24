@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Observation
 
 /// `PrefManager`: the library's remembered choices.
@@ -35,17 +36,42 @@ final class Prefs {
         didSet { defaults.set(skippedLogin, forKey: "skipped_login") }
     }
 
-    var favorites: Set<Int> {
-        didSet { defaults.set(Array(favorites), forKey: "favorites") }
+    /// Library ids (`STEAM_220`), as GameNative's `FavoritesManager` keeps them.
+    var favorites: Set<String> {
+        didSet { defaults.set(Array(favorites), forKey: "favorites_v2") }
     }
 
     /// appID → when it was last started, for "Recently Played" and the game
     /// page's Last Played card.
-    var lastPlayed: [Int: Date] {
+    var lastPlayed: [String: Date] {
+        didSet { defaults.set(lastPlayed, forKey: "last_played_v2") }
+    }
+
+    /// Which store tabs show, as GameNative's Interface settings choose them.
+    var hiddenTabs: Set<LibraryTab> {
+        didSet { defaults.set(hiddenTabs.map(\.rawValue), forKey: "hidden_tabs") }
+    }
+
+    /// `PrefManager.downloadSpeed`: the engines' in-flight request ceiling.
+    var downloadSpeed: DownloadSpeed {
         didSet {
-            let raw = Dictionary(uniqueKeysWithValues: lastPlayed.map { (String($0.key), $0.value) })
-            defaults.set(raw, forKey: "last_played")
+            defaults.set(downloadSpeed.rawValue, forKey: "download_speed")
+            NativeDownload.defaultWorkers = downloadSpeed.workers
         }
+    }
+
+    /// "Show controller hints" and "Swap face buttons".
+    var showGamepadHints: Bool {
+        didSet { defaults.set(showGamepadHints, forKey: "show_gamepad_hints") }
+    }
+
+    var swapFaceButtons: Bool {
+        didSet { defaults.set(swapFaceButtons, forKey: "swap_face_buttons") }
+    }
+
+    /// Optional key for fetching custom-game art from SteamGridDB.
+    var steamGridDBKey: String {
+        didSet { defaults.set(steamGridDBKey, forKey: "steamgriddb_key") }
     }
 
     private init() {
@@ -56,12 +82,48 @@ final class Prefs {
         currentTab = defaults.string(forKey: "library_tab").flatMap(LibraryTab.init(rawValue:)) ?? .all
         downloadOnWifiOnly = defaults.object(forKey: "download_on_wifi_only") as? Bool ?? true
         skippedLogin = defaults.bool(forKey: "skipped_login")
-        favorites = Set((defaults.array(forKey: "favorites") as? [Int]) ?? [])
-        let raw = defaults.dictionary(forKey: "last_played") as? [String: Date] ?? [:]
-        lastPlayed = Dictionary(uniqueKeysWithValues: raw.compactMap { k, v in Int(k).map { ($0, v) } })
+        var favorites = Set(defaults.stringArray(forKey: "favorites_v2") ?? [])
+        // The first build kept Steam appids as numbers.
+        for id in defaults.array(forKey: "favorites") as? [Int] ?? [] { favorites.insert("STEAM_\(id)") }
+        self.favorites = favorites
+        lastPlayed = defaults.dictionary(forKey: "last_played_v2") as? [String: Date] ?? [:]
+        hiddenTabs = Set((defaults.stringArray(forKey: "hidden_tabs") ?? []).compactMap(LibraryTab.init(rawValue:)))
+        steamGridDBKey = defaults.string(forKey: "steamgriddb_key") ?? ""
+        showGamepadHints = defaults.object(forKey: "show_gamepad_hints") as? Bool ?? true
+        swapFaceButtons = defaults.bool(forKey: "swap_face_buttons")
+        downloadSpeed = DownloadSpeed(rawValue: defaults.integer(forKey: "download_speed")) ?? .fast
+        NativeDownload.defaultWorkers = downloadSpeed.workers
     }
 
-    func toggleFavorite(_ appID: Int) {
-        if favorites.contains(appID) { favorites.remove(appID) } else { favorites.insert(appID) }
+    /// "Clear Preferences": everything here back to its default.
+    func reset() {
+        if let domain = Bundle.main.bundleIdentifier { defaults.removePersistentDomain(forName: domain) }
+    }
+
+    func toggleFavorite(_ id: String) {
+        if favorites.contains(id) { favorites.remove(id) } else { favorites.insert(id) }
+    }
+}
+
+/// `DownloadSpeedConfig` tiers: the request window each allows (`maxNetworkWindow`).
+enum DownloadSpeed: Int, CaseIterable {
+    case slow = 8, medium = 16, fast = 24, blazing = 32
+
+    var workers: UInt32 {
+        switch self {
+        case .slow: 6
+        case .medium: 16
+        case .fast: 32
+        case .blazing: 128
+        }
+    }
+
+    var label: LocalizedStringKey {
+        switch self {
+        case .slow: "settings_download_slow"
+        case .medium: "settings_download_medium"
+        case .fast: "settings_download_fast"
+        case .blazing: "settings_download_blazing"
+        }
     }
 }

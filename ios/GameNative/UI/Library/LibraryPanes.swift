@@ -7,10 +7,25 @@ struct LibraryListPane: View {
     let items: [LibraryItem]
     let paneType: PaneType
     let isLoading: Bool
+    var focusedID: String?
+    var onColumns: (Int) -> Void = { _ in }
     let onNavigate: (LibraryItem) -> Void
     let onRefresh: () async -> Void
 
     @Environment(\.windowWidthClass) private var widthClass
+
+    /// How many columns the adaptive grid lays out at this width.
+    private func columnCount(width: CGFloat) -> Int {
+        let spacing = widthClass.gridSpacing
+        let minimum: CGFloat = switch paneType {
+        case .gridHero: widthClass == .compact ? 160 : (widthClass == .medium ? 180 : 200)
+        case .gridCapsule: widthClass == .expanded ? 150 : 130
+        default: .infinity
+        }
+        guard minimum.isFinite else { return 1 }
+        let available = width - widthClass.horizontalPadding * 2
+        return max(1, Int((available + spacing) / (minimum + spacing)))
+    }
 
     private var columns: [GridItem] {
         let spacing = widthClass.gridSpacing
@@ -26,6 +41,7 @@ struct LibraryListPane: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             LazyVGrid(columns: columns, spacing: 0) {
                 if items.isEmpty && isLoading {
@@ -40,7 +56,10 @@ struct LibraryListPane: View {
                             }
                         }
                         .buttonStyle(PressScaleStyle(scale: paneType == .list ? 1.015 : 1.03))
-                        .contextMenu { FavoriteMenuItem(appID: item.appID) }
+                        .focusRing(item.id == focusedID, cornerRadius: paneType == .list ? 14 : 12)
+                        .scaleEffect(item.id == focusedID ? (paneType == .list ? 1.015 : 1.03) : 1)
+                        .id(item.id)
+                        .contextMenu { FavoriteMenuItem(id: item.id) }
                     }
                 }
             }
@@ -51,18 +70,27 @@ struct LibraryListPane: View {
         }
         .scrollIndicators(.automatic)
         .refreshable { await onRefresh() }
+        .onChange(of: focusedID) { _, id in
+            if let id { withAnimation { proxy.scrollTo(id, anchor: .center) } }
+        }
+        }
+        .background(GeometryReader { geometry in
+            Color.clear
+                .onAppear { onColumns(columnCount(width: geometry.size.width)) }
+                .onChange(of: geometry.size.width) { _, width in onColumns(columnCount(width: width)) }
+        })
     }
 }
 
 /// The context-menu entry GameNative puts on the X button.
 struct FavoriteMenuItem: View {
-    let appID: Int
+    let id: String
     @State private var prefs = Prefs.shared
 
     var body: some View {
-        let isFavorite = prefs.favorites.contains(appID)
+        let isFavorite = prefs.favorites.contains(id)
         Button {
-            prefs.toggleFavorite(appID)
+            prefs.toggleFavorite(id)
         } label: {
             Label(isFavorite ? "option_remove_from_favorites" : "option_add_to_favorites",
                   systemImage: isFavorite ? "star.slash" : "star")
@@ -74,10 +102,11 @@ struct FavoriteMenuItem: View {
 /// blurred backdrop of whichever game has settled there.
 struct LibraryCarouselPane: View {
     let items: [LibraryItem]
+    /// The centred card, which a controller's left and right move.
+    @Binding var centered: String?
     let onNavigate: (LibraryItem) -> Void
 
     @Environment(\.windowSize) private var window
-    @State private var centered: Int?
     @State private var backdrop: LibraryItem?
 
     var body: some View {
@@ -102,7 +131,7 @@ struct LibraryCarouselPane: View {
                                     CarouselCard(item: item, width: cardWidth, height: cardHeight)
                                 }
                                 .buttonStyle(.plain)
-                                .zIndex(item.appID == centered ? 20 : 0)
+                                .zIndex(item.id == centered ? 20 : 0)
                                 .visualEffect { [paneWidth = geometry.size.width] content, proxy in
                                     // Measured against the pane, which the scroll view fills:
                                     // zero is a card sitting in the middle of the screen.
@@ -117,7 +146,7 @@ struct LibraryCarouselPane: View {
                                         .scaleEffect(1 - min(abs(clamped), 2) * 0.08)
                                         .offset(x: -clamped * cardWidth * 0.028)
                                 }
-                                .id(item.appID)
+                                .id(item.id)
                             }
                         }
                         .scrollTargetLayout()
@@ -132,11 +161,11 @@ struct LibraryCarouselPane: View {
                 }
             }
         }
-        .onAppear { if centered == nil { centered = items.first?.appID } }
+        .onAppear { if centered == nil { centered = items.first?.id } }
         .task(id: centered) {
             // `settledBackdropItem`: only once scrolling has stopped for a beat.
             try? await Task.sleep(for: .milliseconds(200))
-            backdrop = items.first { $0.appID == centered } ?? items.first
+            backdrop = items.first { $0.id == centered } ?? items.first
         }
     }
 }
@@ -179,14 +208,14 @@ struct LibraryDynamicBackdrop: View {
                 RemoteImage([item.game.heroURL, item.game.headerURL], maxPixel: 800)
                     .blur(radius: 24)
                     .opacity(0.55)
-                    .id(item.appID)
+                    .id(item.id)
                     .transition(.opacity)
             }
             LinearGradient(colors: [Scheme.background.opacity(0.4), Scheme.background.opacity(0.85)],
                            startPoint: .top, endPoint: .bottom)
         }
         .ignoresSafeArea()
-        .animation(.easeInOut(duration: 0.5), value: item?.appID)
+        .animation(.easeInOut(duration: 0.5), value: item?.id)
     }
 }
 

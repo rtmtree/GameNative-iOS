@@ -34,15 +34,15 @@ struct UserLoginScreen: View {
                 .frame(maxHeight: .infinity)
 
                 if !session.isLoggingIn && session.loginResult != .success {
-                    // GameNative lists Epic, GOG and Amazon here under "Or sign
-                    // in with:"; with Steam the only store, skipping is what is left.
                     VStack(spacing: 0) {
-                        Button(action: onContinueOffline) {
-                            Text("login_skip_login")
-                                .textStyle(.bodyMedium)
-                                .foregroundStyle(Scheme.primary)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 10)
+                        Text("login_or_sign_in_with")
+                            .textStyle(.bodyMedium)
+                            .foregroundStyle(Scheme.onSurfaceVariant)
+                        FlowLayout(spacing: 0, lineSpacing: 0, alignment: .center) {
+                            otherSignIn("Epic") { StoreSignIn.shared.present(.epic) }
+                            otherSignIn("GOG") { StoreSignIn.shared.present(.gog) }
+                            otherSignIn("Amazon") { StoreSignIn.shared.present(.amazon) }
+                            otherSignIn(String(localized: "login_skip_login"), action: onContinueOffline)
                         }
                     }
                     .padding(.horizontal, 16)
@@ -56,6 +56,16 @@ struct UserLoginScreen: View {
             if session.loginScreen != .twoFactor { session.onShowLoginScreen(.qr) }
         }
         .onDisappear { session.stopQR() }
+    }
+
+    private func otherSignIn(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .textStyle(.bodyMedium)
+                .foregroundStyle(Scheme.primary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+        }
     }
 
     private var header: some View {

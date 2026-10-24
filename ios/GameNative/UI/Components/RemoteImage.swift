@@ -21,15 +21,33 @@ final class ImageLoader {
 
     func cached(_ url: URL) -> UIImage? { memory.object(forKey: url as NSURL) }
 
+    /// "Clear Image Cache".
+    func clear() {
+        memory.removeAllObjects()
+        failed.removeAll()
+        session.configuration.urlCache?.removeAllCachedResponses()
+    }
+
     func hasFailed(_ url: URL) -> Bool { failed.contains(url) }
 
     func load(_ url: URL, maxPixel: CGFloat = 900) async -> UIImage? {
         if let hit = cached(url) { return hit }
         if failed.contains(url) { return nil }
-        guard let (data, response) = try? await session.data(from: url),
-              (response as? HTTPURLResponse)?.statusCode == 200 else {
-            failed.insert(url)
-            return nil
+        let data: Data
+        if url.isFileURL {
+            // Custom games' covers are files in their folders.
+            guard let local = try? Data(contentsOf: url) else {
+                failed.insert(url)
+                return nil
+            }
+            data = local
+        } else {
+            guard let (remote, response) = try? await session.data(from: url),
+                  (response as? HTTPURLResponse)?.statusCode == 200 else {
+                failed.insert(url)
+                return nil
+            }
+            data = remote
         }
         let image = await Task.detached(priority: .utility) {
             Self.decode(data, maxPixel: maxPixel)

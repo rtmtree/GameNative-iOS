@@ -61,10 +61,7 @@ struct GridViewCard: View {
                     .padding(.vertical, isCapsule ? 12 : 8)
                 }
                 .overlay(alignment: .topTrailing) {
-                    SteamIcon(size: isCapsule ? 14 : 12)
-                        .foregroundStyle(Scheme.onSurface)
-                        .opacity(0.7)
-                        .frame(width: 20, height: 20)
+                    GameSourceIcon(source: item.game.source, size: isCapsule ? 14 : 12)
                         .padding(isCapsule ? 10 : 8)
                 }
             }
@@ -150,7 +147,7 @@ private struct InstallStatusBadge: View {
     @State private var downloads = DownloadManager.shared
 
     var body: some View {
-        let downloading = downloads.item(item.appID)?.status == .downloading
+        let downloading = downloads.item(item.id)?.status == .downloading
         HStack(spacing: 4) {
             Circle()
                 .fill(downloading ? Pluvia.statusDownloading

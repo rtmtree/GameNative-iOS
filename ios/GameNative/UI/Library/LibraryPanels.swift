@@ -94,10 +94,13 @@ struct SystemMenu: View {
     let onDismiss: () -> Void
     let onSettings: () -> Void
     let onDownloads: () -> Void
-    let onSignIn: () -> Void
-    let onSignOut: () -> Void
+    let onSteamSignIn: () -> Void
+    let onSignOut: (GameSource) -> Void
 
     @State private var session = SteamSession.shared
+    @State private var gog = GOGStore.shared
+    @State private var epic = EpicStore.shared
+    @State private var amazon = AmazonStore.shared
     @Environment(\.windowSize) private var window
     @Environment(\.openURL) private var openURL
 
@@ -143,7 +146,7 @@ struct SystemMenu: View {
                         if session.isOffline || !session.isLoggedIn {
                             SystemMenuItem(text: session.isLoggedIn ? "steam_go_online" : "steam_sign_in",
                                            icon: "rectangle.portrait.and.arrow.forward") {
-                                onSignIn()
+                                onSteamSignIn()
                                 onDismiss()
                             }
                         } else {
@@ -153,14 +156,33 @@ struct SystemMenu: View {
                             }
                             SystemMenuItem(text: "steam_sign_out", icon: "rectangle.portrait.and.arrow.right",
                                            isDestructive: true) {
-                                onSignOut()
+                                onSignOut(.steam)
                                 onDismiss()
                             }
                         }
+                        Spacer().frame(height: 12)
+                        PanelDivider()
+                        Spacer().frame(height: 12)
+                        storeItem(.gog, loggedIn: gog.isLoggedIn,
+                                  login: "gog_settings_login_title", logout: "gog_settings_logout_title")
+                        storeItem(.epic, loggedIn: epic.isLoggedIn,
+                                  login: "epic_settings_login_title", logout: "epic_settings_logout_title")
+                        storeItem(.amazon, loggedIn: amazon.isLoggedIn,
+                                  login: "amazon_settings_login_title", logout: "amazon_settings_logout_title")
                     }
                 }
             }
             .padding(24)
+        }
+    }
+
+    private func storeItem(_ source: GameSource, loggedIn: Bool, login: LocalizedStringKey,
+                           logout: LocalizedStringKey) -> some View {
+        SystemMenuItem(text: loggedIn ? logout : login,
+                       icon: loggedIn ? "rectangle.portrait.and.arrow.right" : "rectangle.portrait.and.arrow.forward",
+                       isDestructive: loggedIn) {
+            if loggedIn { onSignOut(source) } else { StoreSignIn.shared.present(source) }
+            onDismiss()
         }
     }
 

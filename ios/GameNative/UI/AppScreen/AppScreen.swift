@@ -5,7 +5,7 @@ import SwiftUI
 /// media with parallax, the title and an action bar laid over it, and the
 /// details below on the plain background.
 struct AppScreen: View {
-    let game: SteamGame
+    let game: LibraryGame
     let onBack: () -> Void
 
     @State private var downloads = DownloadManager.shared
@@ -17,6 +17,7 @@ struct AppScreen: View {
     @State private var optionsVisible = false
     @State private var scrollOffset: CGFloat = 0
     @State private var dialog: Dialog?
+    @State private var achievements: [Achievement] = []
 
     @Environment(\.windowSize) private var window
     @Environment(\.safeInsets) private var insets
@@ -33,16 +34,16 @@ struct AppScreen: View {
         }
     }
 
-    init(game: SteamGame, onBack: @escaping () -> Void) {
+    init(game: LibraryGame, onBack: @escaping () -> Void) {
         self.game = game
         self.onBack = onBack
-        _store = State(initialValue: StoreDetailsService.cached(game.appID) ?? StoreDetails())
+        _store = State(initialValue: StoreDetailsService.cached(game.id) ?? StoreDetailsService.local(game))
     }
 
     // MARK: Download state (DownloadDisplayDetails)
 
-    private var item: DownloadItem? { downloads.item(game.appID) }
-    private var isInstalled: Bool { downloads.isInstalled(game.appID) }
+    private var item: DownloadItem? { downloads.item(game.id) }
+    private var isInstalled: Bool { downloads.isInstalled(game.id) }
     private var isDownloading: Bool { item?.status == .downloading }
     private var hasPartialDownload: Bool {
         guard let status = item?.status else { return false }
@@ -80,6 +81,16 @@ struct AppScreen: View {
             GameOptionsPanel(isOpen: optionsVisible, onDismiss: { optionsVisible = false },
                              sections: optionSections)
 
+            VStack {
+                Spacer()
+                GamepadActionBar(actions: [
+                    .init(button: .start, label: isInstalled ? "run_app" : isDownloading ? "pause_download"
+                          : hasPartialDownload ? "resume_download" : "install_app"),
+                    .init(button: .select, label: "options"),
+                    .init(button: .b, label: "back"),
+                ])
+                .opacity(optionsVisible ? 0 : 1)
+            }
             if let dialog { dialogView(dialog) }
             if let page = fullscreenPage {
                 FullscreenStoreMedia(media: heroMedia, page: page, gameName: game.name) { last in
@@ -89,8 +100,27 @@ struct AppScreen: View {
                 .transition(.opacity)
             }
         }
+        .onControllerButton { button in
+            switch button {
+            case .start, .a:
+                guard !optionsVisible, dialog == nil else { return }
+                if isDownloading { downloads.pause(game.id) }
+                else if hasPartialDownload { downloads.resume(game.id) }
+                else if primaryEnabled { onPrimary() }
+            case .select: optionsVisible.toggle()
+            case .b:
+                if dialog != nil { dialog = nil }
+                else if fullscreenPage != nil { fullscreenPage = nil }
+                else if optionsVisible { optionsVisible = false }
+                else { onBack() }
+            default: break
+            }
+        }
         .task {
-            store = await StoreDetailsService.load(game.appID, reviewPercentage: game.details?.reviewPercentage)
+            store = await StoreDetailsService.load(game)
+            if let appID = game.steamAppID, let loaded = await SteamSession.shared.achievements(appID: appID) {
+                achievements = loaded
+            }
         }
     }
 
@@ -188,7 +218,7 @@ struct AppScreen: View {
                                         enabled: isDownloading || downloadAllowed,
                                         isInstalled: false, isDownloading: isDownloading,
                                         progress: progress) {
-                        if isDownloading { downloads.pause(game.appID) } else { downloads.resume(game.appID) }
+                        if isDownloading { downloads.pause(game.id) } else { downloads.resume(game.id) }
                     }
                 } else {
                     PrimaryActionButton(text: primaryLabel, enabled: primaryEnabled,
@@ -259,7 +289,7 @@ struct AppScreen: View {
     }
 
     private var primaryEnabled: Bool {
-        isInstalled || (downloadAllowed && network.hasInternet && SteamSession.shared.isLoggedIn)
+        isInstalled || (downloadAllowed && network.hasInternet && Stores.store(game.source).isLoggedIn)
     }
 
     private func onPrimary() {
@@ -271,12 +301,12 @@ struct AppScreen: View {
     }
 
     private func play() {
-        guard let installed = downloads.installedGame(game.appID) else { return }
+        guard let installed = downloads.installedGame(game) else { return }
         guard let launcher = GameLaunch.launcher else {
             dialog = .launchFailed(GameLaunchError.unavailable.localizedDescription)
             return
         }
-        prefs.lastPlayed[game.appID] = Date()
+        prefs.lastPlayed[game.id] = Date()
         Task {
             do {
                 try await launcher.launch(installed)
@@ -289,7 +319,7 @@ struct AppScreen: View {
     // MARK: - Details
 
     private var developer: String {
-        game.details?.developer ?? store.developer ?? String(localized: "library_compatibility_unknown")
+        game.developer ?? store.developer ?? String(localized: "library_compatibility_unknown")
     }
 
     private var releaseYear: String {
@@ -301,15 +331,12 @@ struct AppScreen: View {
         return String(text[match])
     }
 
-    private var releaseDateValue: Date? {
-        let seconds = game.details?.releaseDate ?? 0
-        return seconds > 0 ? Date(timeIntervalSince1970: TimeInterval(seconds)) : nil
-    }
+    private var releaseDateValue: Date? { game.releaseDate }
 
     private var details: some View {
         VStack(alignment: .leading, spacing: 0) {
             if store.hasOverview {
-                StoreDetailsSection(details: store, gameKey: game.appID)
+                StoreDetailsSection(details: store)
                 Spacer().frame(height: 22)
             }
 
@@ -333,13 +360,17 @@ struct AppScreen: View {
                             ?? store.releaseDate ?? String(localized: "library_compatibility_unknown"))
             }
             .fixedSize(horizontal: false, vertical: true)
-            if isInstalled, let folder = downloads.folder(for: game.appID) {
+            if isInstalled {
                 Spacer().frame(height: 10)
-                InfoCard(label: "location", value: "Files › \(Bundle.main.displayName) › steamapps/common/\(folder.lastPathComponent)")
+                InfoCard(label: "location",
+                         value: "Files › \(Bundle.main.displayName) › \(game.source.installRoot)/\(downloads.folder(for: game).lastPathComponent)")
             }
-            if let last = prefs.lastPlayed[game.appID] {
+            if let last = prefs.lastPlayed[game.id] {
                 Spacer().frame(height: 10)
                 InfoCard(label: "last_played", value: last.formatted(.relative(presentation: .named)))
+            }
+            if !achievements.isEmpty {
+                AchievementsSection(achievements: achievements)
             }
         }
         .padding(20)
@@ -347,8 +378,19 @@ struct AppScreen: View {
         .background(Scheme.background)
     }
 
+    /// The store's page for this game, where it has one.
+    private var storePage: URL? {
+        switch game.source {
+        case .steam: URL(string: "https://store.steampowered.com/app/\(game.gameId)")
+        case .gog: game.extra["slug"].flatMap { URL(string: "https://www.gog.com/game/\($0)") }
+        case .epic: URL(string: "https://store.epicgames.com/browse?q=\(game.name.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")")
+        case .amazon: URL(string: "https://gaming.amazon.com/home")
+        case .custom: nil
+        }
+    }
+
     private var sizeText: String {
-        if isInstalled, let size = downloads.installs[game.appID]?.sizeBytes, size > 0 {
+        if isInstalled, let size = downloads.installs[game.id]?.sizeBytes, size > 0 {
             return ByteFormat.string(size)
         }
         if let size = game.installBytes, size > 0 { return ByteFormat.string(size) }
@@ -358,19 +400,23 @@ struct AppScreen: View {
     // MARK: - Options
 
     private var optionSections: [GameOptionSection] {
-        let isFavorite = prefs.favorites.contains(game.appID)
+        let isFavorite = prefs.favorites.contains(game.id)
         var quick: [GameOption] = [
             GameOption(title: isFavorite ? "option_remove_from_favorites" : "option_add_to_favorites",
-                       icon: isFavorite ? "star.fill" : "star") { prefs.toggleFavorite(game.appID) },
-            GameOption(title: "option_open_store_page", icon: "arrow.up.right.square") {
-                if let url = URL(string: "https://store.steampowered.com/app/\(game.appID)") { openURL(url) }
-            },
+                       icon: isFavorite ? "star.fill" : "star") { prefs.toggleFavorite(game.id) },
         ]
+        if let page = storePage {
+            quick.append(GameOption(title: "option_open_store_page", icon: "arrow.up.right.square") { openURL(page) })
+        }
         var management: [GameOption] = []
         if isInstalled {
-            if let folder = downloads.folder(for: game.appID),
-               let files = URL(string: "shareddocuments://" + folder.path) {
+            if let files = URL(string: "shareddocuments://" + downloads.folder(for: game).path) {
                 quick.append(GameOption(title: "option_open_install_folder", icon: "folder") { openURL(files) })
+            }
+            if game.source != .custom {
+                management.append(GameOption(title: "option_verify_files", icon: "checkmark.shield") {
+                    downloads.verify(game)
+                })
             }
             management.append(GameOption(title: "uninstall", icon: "trash", isDestructive: true) {
                 dialog = .uninstall
@@ -386,7 +432,7 @@ struct AppScreen: View {
             MessageDialog(title: "uninstall", message: String(localized: "uninstall_confirm \(game.name)"),
                           confirm: "uninstall", dismiss: "cancel", destructive: true,
                           onConfirm: {
-                              downloads.uninstall(game.appID)
+                              downloads.uninstall(game)
                               self.dialog = nil
                           },
                           onDismiss: { self.dialog = nil })
@@ -395,7 +441,7 @@ struct AppScreen: View {
                           message: String(localized: "downloads_cancel_confirm \(game.name)"),
                           confirm: "yes", dismiss: "no", destructive: true,
                           onConfirm: {
-                              downloads.cancel(game.appID)
+                              downloads.cancel(game.id)
                               self.dialog = nil
                           },
                           onDismiss: { self.dialog = nil })
@@ -485,7 +531,6 @@ private struct ActionIconButton: View {
 /// the review card, the description and the genre chips.
 private struct StoreDetailsSection: View {
     let details: StoreDetails
-    let gameKey: Int
     @State private var expanded = false
 
     var body: some View {

@@ -1,0 +1,24 @@
+# C interface over GameNative's download engine (app/src/main/cpp/gn-download), for the
+# iOS app. The engine itself is used unchanged; this crate only replaces its JNI facade.
+[package]
+name = "gn-download-ffi"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+name = "gndownload_ffi"
+crate-type = ["staticlib"]
+
+[dependencies]
+gn-download = { path = "../../app/src/main/cpp/gn-download/rust" }
+sha1 = "0.10"
+serde_json = "1"
+lzma-rs = "0.3"
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+strip = "symbols"
+panic = "abort"

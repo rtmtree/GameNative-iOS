@@ -16,15 +16,23 @@ struct DownloadsScreen: View {
     }
 
     @State private var section: Section = .storage
-    @State private var selected: SteamGame?
+    @State private var selected: LibraryGame?
     @State private var downloads = DownloadManager.shared
     @State private var confirmCancel: DownloadItem?
-    @State private var confirmUninstall: Int?
+    @State private var confirmUninstall: LibraryGame?
 
     @Environment(\.windowSize) private var window
     private var isPortrait: Bool { window.height >= window.width }
 
     var body: some View {
+        content
+            .onControllerButton { button in
+                guard button == .b, selected == nil else { return }
+                if confirmCancel != nil { confirmCancel = nil } else if confirmUninstall != nil { confirmUninstall = nil } else { onBack() }
+            }
+    }
+
+    private var content: some View {
         ZStack {
             Scheme.background.ignoresSafeArea()
             if let selected {
@@ -66,17 +74,17 @@ struct DownloadsScreen: View {
                               message: String(localized: "downloads_cancel_confirm \(item.name)"),
                               confirm: "yes", dismiss: "no", destructive: true,
                               onConfirm: {
-                                  downloads.cancel(item.appID)
+                                  downloads.cancel(item.id)
                                   confirmCancel = nil
                               },
                               onDismiss: { confirmCancel = nil })
             }
-            if let appID = confirmUninstall {
+            if let game = confirmUninstall {
                 MessageDialog(title: "uninstall",
-                              message: String(localized: "uninstall_confirm \(SteamSession.shared.game(appID)?.name ?? "")"),
+                              message: String(localized: "uninstall_confirm \(game.name)"),
                               confirm: "uninstall", dismiss: "cancel", destructive: true,
                               onConfirm: {
-                                  downloads.uninstall(appID)
+                                  downloads.uninstall(game)
                                   confirmUninstall = nil
                               },
                               onDismiss: { confirmUninstall = nil })
@@ -192,9 +200,9 @@ struct DownloadsScreen: View {
                     LazyVStack(spacing: 12) {
                         ForEach(items) { item in
                             DownloadItemCard(item: item,
-                                             onOpen: { selected = SteamSession.shared.game(item.appID) },
-                                             onPause: { downloads.pause(item.appID) },
-                                             onResume: { downloads.resume(item.appID) },
+                                             onOpen: { selected = Stores.game(item.id) },
+                                             onPause: { downloads.pause(item.id) },
+                                             onResume: { downloads.resume(item.id) },
                                              onCancel: { confirmCancel = item })
                         }
                     }
@@ -249,7 +257,7 @@ struct DownloadsScreen: View {
             } else {
                 ScrollView {
                     LazyVStack(spacing: 12) {
-                        ForEach(installed, id: \.appID) { record in
+                        ForEach(installed, id: \.id) { record in
                             storageRow(record)
                         }
                     }
@@ -270,7 +278,7 @@ struct DownloadsScreen: View {
     }
 
     private func storageRow(_ record: InstallRecord) -> some View {
-        let game = SteamSession.shared.game(record.appID)
+        let game = Stores.game(record.id)
         return HStack(spacing: 12) {
             Button { selected = game } label: {
                 HStack(spacing: 12) {
@@ -292,7 +300,7 @@ struct DownloadsScreen: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            DownloadActionButton(icon: "trash.fill", label: "uninstall") { confirmUninstall = record.appID }
+            DownloadActionButton(icon: "trash.fill", label: "uninstall") { confirmUninstall = game }
         }
         .padding(16)
         .background(Scheme.surfaceVariant.opacity(0.6), in: RoundedRectangle(cornerRadius: 16))
@@ -328,7 +336,7 @@ private struct DownloadItemCard: View {
     }
 
     var body: some View {
-        let game = SteamSession.shared.game(item.appID)
+        let game = Stores.game(item.id)
         HStack(alignment: .top, spacing: 14) {
             Button(action: onOpen) {
                 RemoteImage([game?.capsuleURL, game?.headerURL], maxPixel: 200)
@@ -359,7 +367,8 @@ private struct DownloadItemCard: View {
                         .padding(.top, 8)
                 }
                 FlowLayout(spacing: 8, lineSpacing: 8) {
-                    chip(Text("tab_steam"), background: Color(hex: 0x1B2838), foreground: Color(hex: 0x66C0F4))
+                    chip(Text(item.source.displayName), background: item.source.chipBackground,
+                         foreground: item.source.chipForeground)
                     chip(Text(statusLabel), background: progressColor.opacity(0.16), foreground: progressColor)
                     if let progress = item.progress, progress.bytesTotal > 0 {
                         chip(Text("\(ByteFormat.string(progress.bytesDone)) / \(ByteFormat.string(progress.bytesTotal))"),
@@ -422,5 +431,28 @@ private struct DownloadActionButton: View {
         }
         .buttonStyle(PressScaleStyle(scale: 1.1))
         .accessibilityLabel(Text(label))
+    }
+}
+
+private extension GameSource {
+    /// `sourceContainerColor` / `sourceContentColor`.
+    var chipBackground: Color {
+        switch self {
+        case .steam: Color(hex: 0x1B2838)
+        case .gog: Color(hex: 0x86328A).opacity(0.25)
+        case .epic: Color(hex: 0x2A2A2A)
+        case .amazon: Color(hex: 0xFF9900).opacity(0.2)
+        case .custom: Scheme.surfaceVariant
+        }
+    }
+
+    var chipForeground: Color {
+        switch self {
+        case .steam: Color(hex: 0x66C0F4)
+        case .gog: Color(hex: 0xD38BFF)
+        case .epic: .white
+        case .amazon: Color(hex: 0xFF9900)
+        case .custom: Scheme.onSurfaceVariant
+        }
     }
 }

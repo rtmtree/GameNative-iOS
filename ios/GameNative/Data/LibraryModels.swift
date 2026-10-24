@@ -59,18 +59,6 @@ struct SteamGame: Codable, Equatable, Identifiable {
     }
 }
 
-/// `LibraryItem`: what one card in the library draws.
-struct LibraryItem: Identifiable, Equatable {
-    var index: Int
-    var game: SteamGame
-    var isInstalled: Bool
-    var isFavorite: Bool
-
-    var id: Int { game.appID }
-    var appID: Int { game.appID }
-    var name: String { game.name }
-}
-
 enum AppType: String, Codable, CaseIterable {
     case game, application, tool, demo
 }
@@ -80,22 +68,37 @@ enum PaneType: String, CaseIterable, Codable {
     case list, gridHero, gridCapsule, carousel
 }
 
-/// `LibraryTab`, Steam only: Recommended, GOG, Epic, Amazon and Local are
-/// GameNative's other sources.
+/// `LibraryTab`, without Recommended (GameNative's own recommendation service).
 enum LibraryTab: String, CaseIterable, Codable {
-    case all, favorites, steam
+    case all, favorites, steam, gog, epic, amazon, local
 
     var label: LocalizedStringKey {
         switch self {
         case .all: "tab_all"
         case .favorites: "tab_favorites"
         case .steam: "tab_steam"
+        case .gog: "tab_gog"
+        case .epic: "tab_epic"
+        case .amazon: "tab_amazon"
+        case .local: "tab_local"
         }
     }
 
     /// Tabs that draw an icon instead of a label.
     var icon: String? {
         self == .favorites ? "star.fill" : nil
+    }
+
+    /// The one store a tab shows, or nil for All and Favorites.
+    var source: GameSource? {
+        switch self {
+        case .steam: .steam
+        case .gog: .gog
+        case .epic: .epic
+        case .amazon: .amazon
+        case .local: .custom
+        default: nil
+        }
     }
 }
 

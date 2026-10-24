@@ -10,6 +10,7 @@ struct LibraryTabBar: View {
     let onTabSelected: (LibraryTab) -> Void
     let onOptionsClick: () -> Void
     let onSearchClick: () -> Void
+    let onAddGameClick: () -> Void
     let onMenuClick: () -> Void
 
     @Environment(\.windowWidthClass) private var widthClass
@@ -22,6 +23,7 @@ struct LibraryTabBar: View {
             iconButton("slider.horizontal.3", label: "options", action: onOptionsClick)
             tabStrip
             iconButton("magnifyingglass", label: "search", action: onSearchClick)
+            iconButton("plus", label: "action_add_game", action: onAddGameClick)
             iconButton("line.3.horizontal", label: "menu", action: onMenuClick)
         }
         .padding(.horizontal, isCompact ? 8 : 12)
@@ -52,6 +54,7 @@ struct LibraryTabBar: View {
             .onChange(of: currentTab) { _, tab in
                 withAnimation(.mediumBouncy) { proxy.scrollTo(tab, anchor: .center) }
             }
+            .onAppear { proxy.scrollTo(currentTab, anchor: .center) }
         }
     }
 

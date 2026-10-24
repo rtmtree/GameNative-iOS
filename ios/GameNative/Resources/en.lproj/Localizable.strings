@@ -155,12 +155,8 @@
 "settings_accounts_title" = "Game launcher accounts";
 "settings_steam_account" = "Steam";
 "settings_interface_title" = "Interface";
-"settings_download_wifi_only" = "Download over Wi-Fi/LAN only";
-"settings_download_wifi_only_subtitle" = "Pause new installs on cellular data";
 "settings_info_title" = "Info";
 "settings_version" = "Version";
-"settings_source_code" = "Source code";
-"settings_source_code_subtitle" = "GPL-3.0, on GitHub";
 "settings_based_on" = "Based on GameNative";
 "settings_based_on_subtitle" = "by utkarshdalal and contributors";
 "review_overwhelmingly_positive" = "Overwhelmingly Positive";
@@ -169,3 +165,86 @@
 "review_mixed" = "Mixed";
 "review_mostly_negative" = "Mostly Negative";
 "review_overwhelmingly_negative" = "Overwhelmingly Negative";
+
+/* Stores */
+"tab_gog" = "GOG";
+"tab_epic" = "Epic";
+"tab_amazon" = "Amazon";
+"tab_local" = "Custom";
+"login_or_sign_in_with" = "Or sign in with:";
+"library_source_not_logged_in_gog" = "Sign in to GOG to see your library";
+"library_source_not_logged_in_epic" = "Sign in to Epic to see your library";
+"library_source_not_logged_in_amazon" = "Sign in to Amazon to see your library";
+"library_source_no_custom_games" = "No custom games added yet";
+"gog_settings_login_title" = "Sign in to GOG";
+"gog_settings_logout_title" = "Sign out of GOG";
+"epic_settings_login_title" = "Sign in to Epic";
+"epic_settings_logout_title" = "Sign out of Epic";
+"amazon_settings_login_title" = "Sign in to Amazon Games";
+"amazon_settings_logout_title" = "Sign out of Amazon Games";
+"add_custom_game_dialog_title" = "Add Custom Game";
+"action_add_game" = "Add Game";
+"auth_webview_title" = "Authorization";
+"close" = "Close";
+"sign_out" = "Sign out";
+"store_sign_out_title %@" = "Sign out of %@";
+"store_signed_in %@" = "Signed in to %@";
+"store_signed_in_subtitle" = "Signed in";
+"store_not_signed_in %@" = "Not signed in to %@.";
+"store_session_expired %@" = "Your %@ session expired. Sign in again.";
+"store_unexpected_response %@" = "Unexpected response from %@.";
+"store_no_windows_build" = "This game has no Windows build.";
+"store_no_depots" = "No files found for this game in your language.";
+"download_failed" = "Download failed";
+"download_not_started" = "The download could not start.";
+"download_verifying_files" = "Verifying files...";
+"option_verify_files" = "Verify files";
+"gog_fetching_builds" = "Fetching builds...";
+"gog_fetching_manifest" = "Fetching manifest...";
+"gog_fetching_depot %lld %lld" = "Fetching depot %1$lld/%2$lld...";
+"epic_fetching_manifest" = "Fetching manifest...";
+"amazon_fetching_download" = "Fetching download information…";
+"amazon_fetching_manifest" = "Fetching manifest…";
+
+/* Achievements */
+"achievements" = "Achievements";
+"achievements_unlocked_at %@ %@" = "Unlocked on %1$@ at %2$@";
+"achievements_progress_count %lld %lld %lld" = "%1$lld / %2$lld (%3$lld%%)";
+"achievements_locked" = "Locked";
+"achievements_complete" = "All achievements unlocked";
+"achievements_hidden_subtitle" = "The details of each achievement will be revealed once unlocked";
+"achievements_hidden_remaining %lld" = "%lld hidden achievements remaining";
+
+/* Settings */
+"settings_interface_library_tabs_title" = "Library tabs";
+"settings_interface_library_tabs_subtitle" = "Choose which tabs appear in the library.";
+"settings_interface_wifi_only_title" = "Download only over Wi-Fi/LAN";
+"settings_interface_wifi_only_subtitle" = "Prevent downloads on cellular data";
+"settings_downloads_title" = "Downloads & Storage";
+"settings_download_speed" = "Download speed";
+"settings_download_slow" = "Slow";
+"settings_download_medium" = "Medium";
+"settings_download_fast" = "Fast";
+"settings_download_blazing" = "Blazing";
+"settings_download_heat_warning" = "Higher speeds may cause increased device heat during downloads";
+"settings_language" = "Language";
+"settings_info_source_title" = "Source code";
+"settings_info_source_subtitle" = "View the source code of this project";
+"settings_info_privacy_title" = "Privacy Policy";
+"settings_info_libraries_title" = "Libraries Used";
+"settings_info_libraries_subtitle" = "See what technologies make this app possible";
+"settings_debug_title" = "Debug";
+"settings_debug_clear_cache_title" = "Clear Image Cache";
+"settings_debug_clear_cache_subtitle" = "Remove all images that were loaded.";
+"settings_debug_cache_cleared" = "Image cache cleared";
+"settings_debug_clear_prefs_title" = "Clear Preferences";
+"settings_debug_clear_prefs_subtitle_ios" = "Signs out of every store, wipes local preferences and closes the app. Installed games stay.";
+"settings_debug_clear" = "Clear";
+
+/* Controller */
+"action_select" = "Select";
+"action_system" = "System";
+"settings_interface_show_gamepad_hints_title" = "Show controller hints";
+"settings_interface_show_gamepad_hints_subtitle" = "Show the controller button hints bar at the bottom of the screen";
+"settings_interface_swap_face_buttons_title" = "Swap face buttons";
+"settings_interface_swap_face_buttons_subtitle" = "Swap A↔B and X↔Y button icons";

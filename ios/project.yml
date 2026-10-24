@@ -22,6 +22,12 @@ targets:
   GameNative:
     type: application
     platform: iOS
+    dependencies:
+      # Built from GameNative's Rust download engine by scripts/build-gndownload.sh.
+      - framework: Vendor/GNDownload.xcframework
+        embed: false
+      - sdk: SystemConfiguration.framework
+      - sdk: Security.framework
     sources:
       - path: GameNative
         excludes:

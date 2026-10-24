@@ -63,6 +63,8 @@ final class SteamCMClient {
         case clientGetDepotDecryptionKeyResponse = 5439
         case clientGetAppOwnershipTicket = 857
         case clientGetAppOwnershipTicketResponse = 858
+        case clientGetUserStats = 818
+        case clientGetUserStatsResponse = 819
         case clientPICSProductInfoRequest = 8903
         case clientPICSProductInfoResponse = 8904
         case clientPICSAccessTokenRequest = 8905
@@ -806,7 +808,7 @@ final class SteamCMClient {
     // MARK: - Jobs
 
     /// Sends a request and waits for the reply Steam tags with the same job id.
-    private func request(_ emsg: EMsg, body: Data, expecting: EMsg,
+    func request(_ emsg: EMsg, body: Data, expecting: EMsg,
                          describing what: String,
                          timeout: TimeInterval = 20) async throws -> Message {
         let jobID = nextJobID
