@@ -88,6 +88,8 @@ struct OptionListItem: View {
     let selected: Bool
     var icon: String?
     var trailingText: String?
+    /// On, and cannot be turned off: a filter the build imposes.
+    var locked: Bool = false
     let action: () -> Void
 
     var body: some View {
@@ -107,6 +109,12 @@ struct OptionListItem: View {
                         .foregroundStyle(Scheme.onSurfaceVariant)
                         .padding(.trailing, selected ? 8 : 0)
                 }
+                if locked {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Scheme.primary)
+                        .padding(.trailing, 6)
+                }
                 if selected {
                     Image(systemName: "checkmark")
                         .font(.system(size: 16, weight: .semibold))
@@ -118,8 +126,10 @@ struct OptionListItem: View {
             .padding(.vertical, 14)
             .background(selected ? Scheme.primary.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 12))
             .contentShape(RoundedRectangle(cornerRadius: 12))
+            .opacity(locked ? 0.7 : 1)
         }
-        .buttonStyle(PressScaleStyle(scale: 1.02))
+        .buttonStyle(PressScaleStyle(scale: locked ? 1 : 1.02))
+        .disabled(locked)
     }
 }
 

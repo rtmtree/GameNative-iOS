@@ -18,12 +18,14 @@ final class LibraryViewModel {
 
     /// `visibleLibraryTabs`: every tab the Interface settings have not hidden.
     var tabs: [LibraryTab] {
-        LibraryTab.allCases.filter { $0 == .all || !prefs.hiddenTabs.contains($0) }
+        LibraryTab.allCases.filter { $0 == .all || (!prefs.hiddenTabs.contains($0) && !AppFlags.isHidden($0)) }
     }
 
     var items: [LibraryItem] { items(for: currentTab, searching: true) }
 
-    func count(_ tab: LibraryTab) -> Int { items(for: tab, searching: false).count }
+    func count(_ tab: LibraryTab) -> Int {
+        tab == .compatibility ? CompatibilityStore.shared.entries.count : items(for: tab, searching: false).count
+    }
 
     func onPreviousTab() {
         guard let index = tabs.firstIndex(of: currentTab) else { return }
@@ -44,7 +46,9 @@ final class LibraryViewModel {
     }
 
     func refresh() async {
-        if let source = currentTab.source {
+        if currentTab == .compatibility {
+            await CompatibilityStore.shared.load(force: true)
+        } else if let source = currentTab.source {
             await Stores.store(source).refresh(force: true)
         } else {
             await Stores.refreshAll(force: true)
@@ -52,6 +56,8 @@ final class LibraryViewModel {
     }
 
     private func items(for tab: LibraryTab, searching: Bool) -> [LibraryItem] {
+        // The Compatibility tab lists the published list, not games (CompatibilityPane).
+        guard tab != .compatibility else { return [] }
         let filters = prefs.libraryFilter
         let types = Set(AppFilter.types.filter(filters.contains).map(\.type))
         let favorites = prefs.favorites
@@ -62,9 +68,10 @@ final class LibraryViewModel {
         if let source = tab.source {
             pool = Stores.store(source).games
         } else {
-            pool = Stores.all.filter { !hiddenSources.contains($0.source) }.flatMap(\.games)
+            pool = Stores.all.filter { !hiddenSources.contains($0.source) && !AppFlags.isHidden($0.source) }.flatMap(\.games)
         }
         var games = pool.filter { game in
+            if !AppFlags.lists(game) { return false }
             if tab == .favorites, !favorites.contains(game.id) { return false }
             // App types are a Steam notion; other stores only list games.
             if !types.isEmpty, game.source == .steam, !types.contains(game.type) { return false }

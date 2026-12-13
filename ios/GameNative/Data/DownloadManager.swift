@@ -188,6 +188,23 @@ final class DownloadManager {
     private func finish(game: LibraryGame, folderName: String, outcome: InstallOutcome, destination: URL) async {
         let id = game.id
         tasks[id] = nil
+        // 32-bit games only: what landed is read again, for the stores that cannot say before the
+        // download (and a Steam game whose programs could not be read before it). A 64-bit game
+        // is removed, not installed.
+        if AppFlags.steam32BitOnly {
+            let verdict = WindowsArch.verdict(folder: destination, launch: outcome.launchExecutables,
+                                              others: CustomGamesStore.executables(in: destination))
+            if case .only64Bit(let program) = verdict {
+                WindowsArch.markKnown64Bit(id)
+                try? FileManager.default.removeItem(at: destination)
+                partialFolders[id] = nil
+                savePartials()
+                items[id]?.status = .failed
+                items[id]?.message = WindowsArch.refusal(program)
+                items[id]?.progress = nil
+                return
+            }
+        }
         let size = await Task.detached { Self.folderSize(destination) }.value
         installs[id] = InstallRecord(id: id, source: game.source, folderName: folderName,
                                      launchExecutables: outcome.launchExecutables, sizeBytes: size,
@@ -209,6 +226,11 @@ final class DownloadManager {
             items[id]?.status = .cancelled
             items[id]?.progress = nil
         } else {
+            // A game refused as 64-bit leaves nothing behind, and the library stops offering it.
+            if case .only64Bit = error as? SteamDownloader.DownloadError {
+                WindowsArch.markKnown64Bit(id)
+                deletePartial(id)
+            }
             items[id]?.status = .failed
             items[id]?.message = error.localizedDescription
         }

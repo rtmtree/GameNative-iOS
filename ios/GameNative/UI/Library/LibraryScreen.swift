@@ -20,6 +20,8 @@ struct LibraryScreen: View {
     @State private var focusedID: String?
     @State private var columns = 1
     @State private var importError: String?
+    /// The Compatibility tab's status filter.
+    @State private var compatFilter: CompatibilityList.Status?
 
     @Environment(\.windowSize) private var window
 
@@ -33,7 +35,7 @@ struct LibraryScreen: View {
                 content
                 VStack(spacing: 0) {
                     if model.isSearching {
-                        LibrarySearchBar(query: $model.searchQuery, resultCount: model.items.count) {
+                        LibrarySearchBar(query: $model.searchQuery, resultCount: searchResultCount) {
                             model.isSearching = false
                             model.searchQuery = ""
                         }
@@ -112,10 +114,22 @@ struct LibraryScreen: View {
         }
     }
 
+    /// What the search bar counts: games, or on the Compatibility tab the list's rows.
+    private var searchResultCount: Int {
+        guard model.currentTab == .compatibility else { return model.items.count }
+        return CompatibilityList.filter(CompatibilityStore.shared.entries, status: compatFilter,
+                                        query: model.searchQuery).count
+    }
+
     @ViewBuilder private var content: some View {
         let items = model.items
         let tab = model.currentTab
-        if let source = tab.source, source != .custom, !Stores.store(source).isLoggedIn {
+        if tab == .compatibility {
+            CompatibilityPane(query: model.searchQuery,
+                              filter: $compatFilter,
+                              matches: CompatibilityMatch.index(CompatibilityStore.shared.entries),
+                              onNavigate: { selected = $0 })
+        } else if let source = tab.source, source != .custom, !Stores.store(source).isLoggedIn {
             LibrarySourceNotLoggedInSplash(message: Self.notLoggedInMessage(source), button: Self.signInLabel(source)) {
                 if source == .steam { onSteamSignIn() } else { StoreSignIn.shared.present(source) }
             }

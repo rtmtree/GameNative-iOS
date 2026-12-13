@@ -66,6 +66,7 @@
 "app_filter_application" = "ソフトウェア";
 "app_filter_tool" = "ツール";
 "app_filter_demo" = "デモ";
+"app_filter_32bit_only" = "32-bit games only";
 "system_menu_title" = "システム";
 "settings_text" = "設定";
 "app_downloads" = "ダウンロードとストレージ";
@@ -228,3 +229,21 @@
 "settings_interface_show_gamepad_hints_subtitle" = "画面下部にゲームパッド操作ヒントバーを表示します";
 "settings_interface_swap_face_buttons_title" = "フェイスボタンを入れ替える";
 "settings_interface_swap_face_buttons_subtitle" = "A↔B と X↔Y のボタン表示を入れ替えます";
+
+/* GameNative32: the Compatibility tab (CompatibilityPane) */
+"tab_compatibility" = "Compatibility";
+"compat_summary %@ %lld" = "Updated %1$@ · %2$lld games";
+"compat_note" = "How each game runs on this app's engine. A game that is not listed has not been tested yet.";
+"compat_cached" = "Showing the last list downloaded; it could not be refreshed.";
+"compat_loading" = "Loading the compatibility list…";
+"compat_unavailable" = "Could not load the compatibility list";
+"compat_retry" = "Try again";
+"compat_filter_all" = "All";
+"compat_in_library" = "In library";
+"compat_no_matches" = "No games match";
+"compat_contribute" = "Compatibility list on GitHub";
+"compat_status_playable" = "Playable";
+"compat_status_in_menu" = "In menu";
+"compat_status_intro" = "Intro";
+"compat_status_boots" = "Boots";
+"compat_status_unplayable" = "Unplayable";

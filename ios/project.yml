@@ -43,3 +43,63 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ENABLE_USER_SCRIPT_SANDBOXING: YES
+
+  # The same library with the Hangover 32-bit engine behind Play
+  # (hangover-RTM gamenative32.md). scripts/vendor-hangover.sh fills
+  # Vendor/HangoverNative.xcframework, Vendor/Runtime32 and Vendor/Hangover32Web.
+  GameNative32:
+    type: application
+    platform: iOS
+    dependencies:
+      - framework: Vendor/GNDownload.xcframework
+        embed: false
+      - framework: Vendor/HangoverNative.xcframework
+        embed: false
+      - sdk: SystemConfiguration.framework
+      - sdk: Security.framework
+      - sdk: AVFoundation.framework
+      - sdk: AudioToolbox.framework
+      - sdk: CoreMedia.framework
+      - sdk: CoreVideo.framework
+      - sdk: VideoToolbox.framework
+      - sdk: CoreText.framework
+      - sdk: OpenGLES.framework
+      - sdk: GameController.framework
+      - sdk: libc++.tbd
+      - sdk: libz.tbd
+    sources:
+      - path: GameNative
+        excludes:
+          - "Steam/zstd/README.md"
+          - "Steam/zstd/LICENSE"
+          - "App/Info.plist"
+      - path: GameNative32
+        excludes:
+          - "Info.plist"
+          - "InputControls/**"
+      # Android GameNative's on-screen controller profiles and icons, as a folder.
+      - path: GameNative32/InputControls
+        type: folder
+        buildPhase: resources
+      # Wine's core, as a folder: its DLLs keep their own directory in the bundle.
+      - path: Vendor/Runtime32
+        type: folder
+        buildPhase: resources
+      # The Hybrid player's page and wasm engine, as a folder the loopback server serves.
+      - path: Vendor/Hangover32Web
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_NAME: GameNative32
+        PRODUCT_BUNDLE_IDENTIFIER: com.rtmtree.gamenative32
+        INFOPLIST_FILE: GameNative32/Info.plist
+        SWIFT_OBJC_BRIDGING_HEADER: GameNative32/GameNative32-Bridging-Header.h
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) GAMENATIVE32"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ENABLE_USER_SCRIPT_SANDBOXING: YES
+        OTHER_LDFLAGS: "$(inherited) -lc++"
+        # The engine's simulator slice is arm64 only.
+        EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64

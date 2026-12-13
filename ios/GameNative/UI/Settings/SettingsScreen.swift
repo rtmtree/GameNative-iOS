@@ -48,12 +48,18 @@ struct SettingsScreen: View {
                                 SettingsItem(title: "steam_sign_in", subtitle: String(localized: "library_source_not_logged_in_steam"),
                                              icon: "rectangle.portrait.and.arrow.forward", action: onSignIn)
                             }
-                            storeRow(.gog, loggedIn: gog.isLoggedIn, login: "gog_settings_login_title",
-                                     logout: "gog_settings_logout_title")
-                            storeRow(.epic, loggedIn: epic.isLoggedIn, login: "epic_settings_login_title",
-                                     logout: "epic_settings_logout_title")
-                            storeRow(.amazon, loggedIn: amazon.isLoggedIn, login: "amazon_settings_login_title",
-                                     logout: "amazon_settings_logout_title")
+                            if !AppFlags.hideGOG {
+                                storeRow(.gog, loggedIn: gog.isLoggedIn, login: "gog_settings_login_title",
+                                         logout: "gog_settings_logout_title")
+                            }
+                            if !AppFlags.hideEpic {
+                                storeRow(.epic, loggedIn: epic.isLoggedIn, login: "epic_settings_login_title",
+                                         logout: "epic_settings_logout_title")
+                            }
+                            if !AppFlags.hideAmazon {
+                                storeRow(.amazon, loggedIn: amazon.isLoggedIn, login: "amazon_settings_login_title",
+                                         logout: "amazon_settings_logout_title")
+                            }
                         }
                         SettingsSection(title: "settings_interface_title", icon: "paintpalette.fill",
                                         tint: Pluvia.accentPurple) {
@@ -139,7 +145,7 @@ struct SettingsScreen: View {
                 .textStyle(.headlineSmall, weight: .bold)
                 .foregroundStyle(Scheme.onSurface)
                 .padding(20)
-            ForEach(LibraryTab.allCases.filter { $0 != .all }, id: \.self) { tab in
+            ForEach(LibraryTab.allCases.filter { $0 != .all && !AppFlags.isHidden($0) }, id: \.self) { tab in
                 SettingsToggle(title: tab.label, subtitle: nil, isOn: Binding(
                     get: { !prefs.hiddenTabs.contains(tab) },
                     set: { if $0 { prefs.hiddenTabs.remove(tab) } else { prefs.hiddenTabs.insert(tab) } }))

@@ -7,6 +7,10 @@ struct GameNativeApp: App {
         // running and any paused download is listed before a screen asks.
         _ = NetworkMonitor.shared
         _ = DownloadManager.shared
+        #if GAMENATIVE32
+        // GameNative32: Play runs the game on the Hangover 32-bit engine.
+        GameLaunch.launcher = EngineLauncher.shared
+        #endif
     }
 
     var body: some Scene {
@@ -85,7 +89,7 @@ struct RootView: View {
     private var needsLogin: Bool {
         if session.isLoggedIn { return false }
         // Signing in to another store from the login screen counts as getting past it.
-        if !showingLogin && Stores.all.contains(where: { $0.source != .custom && $0.isLoggedIn }) { return false }
+        if !showingLogin && Stores.all.contains(where: { $0.source != .custom && !AppFlags.isHidden($0.source) && $0.isLoggedIn }) { return false }
         return showingLogin || !prefs.skippedLogin
     }
 

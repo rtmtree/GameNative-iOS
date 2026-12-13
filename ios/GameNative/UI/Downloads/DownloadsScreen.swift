@@ -40,7 +40,7 @@ struct DownloadsScreen: View {
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 16) {
-                        BackButton(accent: Pluvia.accentPurple, action: onBack)
+                        BackButton(accent: Scheme.primary, action: onBack)
                         Text(section.title)
                             .textStyle(.headlineSmall, weight: .bold)
                             .tracking(0.5)
@@ -106,14 +106,14 @@ struct DownloadsScreen: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                     }
-                    .foregroundStyle(isSelected ? Pluvia.accentPurple : Scheme.onSurfaceVariant)
+                    .foregroundStyle(isSelected ? Scheme.primary : Scheme.onSurfaceVariant)
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
-                    .background(isSelected ? Pluvia.accentPurple.opacity(0.16) : Pluvia.surfacePanel.opacity(0.88),
+                    .background(isSelected ? Scheme.primary.opacity(0.16) : Pluvia.surfacePanel.opacity(0.88),
                                 in: RoundedRectangle(cornerRadius: 16))
                     .overlay(RoundedRectangle(cornerRadius: 16)
-                        .stroke(isSelected ? Pluvia.accentPurple.opacity(0.45) : Scheme.outlineVariant.opacity(0.15),
+                        .stroke(isSelected ? Scheme.primary.opacity(0.45) : Scheme.outlineVariant.opacity(0.15),
                                 lineWidth: isSelected ? 1.5 : 1))
                 }
                 .buttonStyle(.plain)
@@ -129,21 +129,21 @@ struct DownloadsScreen: View {
                 Button { section = item } label: {
                     Image(systemName: item.icon)
                         .font(.system(size: 19))
-                        .foregroundStyle(isSelected ? Pluvia.accentPurple : Scheme.onSurfaceVariant)
+                        .foregroundStyle(isSelected ? Scheme.primary : Scheme.onSurfaceVariant)
                         .frame(width: 42, height: 42)
-                        .background(isSelected ? Pluvia.accentPurple.opacity(0.14) : Scheme.surfaceVariant.opacity(0.45),
+                        .background(isSelected ? Scheme.primary.opacity(0.14) : Scheme.surfaceVariant.opacity(0.45),
                                     in: Circle())
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 18)
                         .background {
                             if isSelected {
                                 RoundedRectangle(cornerRadius: 18)
-                                    .fill(LinearGradient(colors: [Pluvia.accentPurple.opacity(0.12), Pluvia.accentPurple.opacity(0.05)],
+                                    .fill(LinearGradient(colors: [Scheme.primary.opacity(0.12), Scheme.primary.opacity(0.05)],
                                                          startPoint: .leading, endPoint: .trailing))
                             }
                         }
                         .overlay(RoundedRectangle(cornerRadius: 18)
-                            .stroke(isSelected ? Pluvia.accentPurple.opacity(0.32) : Scheme.outlineVariant.opacity(0.15), lineWidth: 1))
+                            .stroke(isSelected ? Scheme.primary.opacity(0.32) : Scheme.outlineVariant.opacity(0.15), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(item.title))

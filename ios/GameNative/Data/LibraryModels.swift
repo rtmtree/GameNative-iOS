@@ -68,9 +68,10 @@ enum PaneType: String, CaseIterable, Codable {
     case list, gridHero, gridCapsule, carousel
 }
 
-/// `LibraryTab`, without Recommended (GameNative's own recommendation service).
+/// `LibraryTab`, without Recommended (GameNative's own recommendation service), and with
+/// GameNative32's Compatibility: the published list of how games run on its engine.
 enum LibraryTab: String, CaseIterable, Codable {
-    case all, favorites, steam, gog, epic, amazon, local
+    case all, favorites, steam, gog, epic, amazon, local, compatibility
 
     var label: LocalizedStringKey {
         switch self {
@@ -81,6 +82,7 @@ enum LibraryTab: String, CaseIterable, Codable {
         case .epic: "tab_epic"
         case .amazon: "tab_amazon"
         case .local: "tab_local"
+        case .compatibility: "tab_compatibility"
         }
     }
 

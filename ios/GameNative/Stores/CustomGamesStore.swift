@@ -67,10 +67,15 @@ final class CustomGamesStore: GameStore {
         Self.root.appendingPathComponent(installFolderName(for: game), isDirectory: true)
     }
 
-    /// Add Game: copies a picked folder in, as GameNative's "modern" import does.
+    /// Add Game: copies a picked folder in, as GameNative's "modern" import does. A build that
+    /// runs 32-bit games only refuses a folder whose programs are all 64-bit.
     func importFolder(_ url: URL) throws {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
+        if AppFlags.steam32BitOnly,
+           case .only64Bit(let program) = WindowsArch.verdict(folder: url, launch: [], others: Self.executables(in: url)) {
+            throw ImportError.only64Bit(program)
+        }
         var destination = Self.root.appendingPathComponent(url.lastPathComponent, isDirectory: true)
         var suffix = 2
         while FileManager.default.fileExists(atPath: destination.path) {
@@ -79,6 +84,16 @@ final class CustomGamesStore: GameStore {
         }
         try FileManager.default.copyItem(at: url, to: destination)
         scan()
+    }
+
+    enum ImportError: LocalizedError {
+        case only64Bit(String)
+        var errorDescription: String? {
+            switch self {
+            case .only64Bit(let program):
+                "\(program) is a 64-bit program. This app runs 32-bit Windows games only, so the folder was not added."
+            }
+        }
     }
 
     func delete(_ game: LibraryGame) {

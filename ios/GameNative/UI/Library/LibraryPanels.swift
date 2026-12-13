@@ -50,6 +50,11 @@ struct LibraryOptionsPanel: View {
                                 OptionListItem(text: filter.label, selected: prefs.libraryFilter.contains(filter),
                                                icon: filter.icon) { onFilterChanged(filter) }
                             }
+                            if AppFlags.steam32BitOnly {
+                                // Always on: this build runs 32-bit games only.
+                                OptionListItem(text: "app_filter_32bit_only", selected: true, icon: "cpu",
+                                               locked: true) {}
+                            }
                         }
                         .padding(.horizontal, 8)
 
@@ -163,12 +168,18 @@ struct SystemMenu: View {
                         Spacer().frame(height: 12)
                         PanelDivider()
                         Spacer().frame(height: 12)
-                        storeItem(.gog, loggedIn: gog.isLoggedIn,
-                                  login: "gog_settings_login_title", logout: "gog_settings_logout_title")
-                        storeItem(.epic, loggedIn: epic.isLoggedIn,
-                                  login: "epic_settings_login_title", logout: "epic_settings_logout_title")
-                        storeItem(.amazon, loggedIn: amazon.isLoggedIn,
-                                  login: "amazon_settings_login_title", logout: "amazon_settings_logout_title")
+                        if !AppFlags.hideGOG {
+                            storeItem(.gog, loggedIn: gog.isLoggedIn,
+                                      login: "gog_settings_login_title", logout: "gog_settings_logout_title")
+                        }
+                        if !AppFlags.hideEpic {
+                            storeItem(.epic, loggedIn: epic.isLoggedIn,
+                                      login: "epic_settings_login_title", logout: "epic_settings_logout_title")
+                        }
+                        if !AppFlags.hideAmazon {
+                            storeItem(.amazon, loggedIn: amazon.isLoggedIn,
+                                      login: "amazon_settings_login_title", logout: "amazon_settings_logout_title")
+                        }
                     }
                 }
             }

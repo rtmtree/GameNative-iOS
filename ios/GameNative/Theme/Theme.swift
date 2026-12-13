@@ -13,10 +13,12 @@ extension Color {
     }
 }
 
-/// Material 3 dark color scheme as GameNative configures it.
+/// Material 3 dark color scheme as GameNative configures it, with the app icon's green as the
+/// primary in place of GameNative's purple (0xA21CAF). The green is light, so what is drawn on
+/// it is dark: white on it would be about 2:1, this about 8:1.
 enum Scheme {
-    static let primary = Color(hex: 0xA21CAF)
-    static let onPrimary = Color(hex: 0xFAFAFA)
+    static let primary = Color(hex: 0x84C139)
+    static let onPrimary = Color(hex: 0x10210A)
     static let primaryContainer = primary.opacity(0.2)
     static let onPrimaryContainer = Color(hex: 0xFAFAFA)
 
@@ -62,7 +64,8 @@ enum Pluvia {
     static let borderDefault = Color(hex: 0x3A3A4A)
     static let textMuted = Color(hex: 0x94969C)
 
-    static let brandGradient = [accentCyan, accentPurple, accentPink]
+    /// The icon's sky and grass.
+    static let brandGradient = [accentCyan, Scheme.primary]
 }
 
 // MARK: - Typography

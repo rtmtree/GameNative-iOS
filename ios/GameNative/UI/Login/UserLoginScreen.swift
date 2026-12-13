@@ -39,9 +39,9 @@ struct UserLoginScreen: View {
                             .textStyle(.bodyMedium)
                             .foregroundStyle(Scheme.onSurfaceVariant)
                         FlowLayout(spacing: 0, lineSpacing: 0, alignment: .center) {
-                            otherSignIn("Epic") { StoreSignIn.shared.present(.epic) }
-                            otherSignIn("GOG") { StoreSignIn.shared.present(.gog) }
-                            otherSignIn("Amazon") { StoreSignIn.shared.present(.amazon) }
+                            if !AppFlags.hideEpic { otherSignIn("Epic") { StoreSignIn.shared.present(.epic) } }
+                            if !AppFlags.hideGOG { otherSignIn("GOG") { StoreSignIn.shared.present(.gog) } }
+                            if !AppFlags.hideAmazon { otherSignIn("Amazon") { StoreSignIn.shared.present(.amazon) } }
                             otherSignIn(String(localized: "login_skip_login"), action: onContinueOffline)
                         }
                     }

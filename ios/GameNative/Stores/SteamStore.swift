@@ -42,7 +42,8 @@ final class SteamStore: GameStore {
         defer { client.disconnect() }
         try await SteamSession.logOn(client, steamID: steamID, token: token)
         let downloader = SteamDownloader(client: client)
-        let launchOrder = try await downloader.download(appID: appID, into: folder) { step in
+        let launchOrder = try await downloader.download(appID: appID, into: folder,
+                                                        thirtyTwoBitOnly: AppFlags.steam32BitOnly) { step in
             Task { @MainActor in
                 progress(InstallProgress(stage: step.stage, bytesDone: step.bytesDone, bytesTotal: step.bytesTotal,
                                          bytesPerSecond: step.bytesPerSecond, secondsRemaining: step.secondsRemaining))
@@ -66,7 +67,7 @@ final class SteamStore: GameStore {
         }
         game.reviewPercentage = steam.details?.reviewPercentage
         if let installDir = steam.details?.installDir { game.extra["installDir"] = installDir }
-        if steam.is64BitOnly { game.extra["64bitOnly"] = "1" }
+        if steam.is64BitOnly || WindowsArch.isKnown64Bit(game.id) { game.extra["64bitOnly"] = "1" }
         return game
     }
 }

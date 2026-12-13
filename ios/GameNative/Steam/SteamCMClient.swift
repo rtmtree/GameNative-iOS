@@ -65,6 +65,9 @@ final class SteamCMClient {
         case clientGetAppOwnershipTicketResponse = 858
         case clientGetUserStats = 818
         case clientGetUserStatsResponse = 819
+        case clientStoreUserStatsResponse = 821
+        case clientStoreUserStats2 = 5466
+        case clientGamesPlayedWithDataBlob = 5410
         case clientPICSProductInfoRequest = 8903
         case clientPICSProductInfoResponse = 8904
         case clientPICSAccessTokenRequest = 8905
@@ -228,7 +231,7 @@ final class SteamCMClient {
         // The response can arrive behind other traffic, and inside a Multi.
         let deadline = Date().addingTimeInterval(20)
         while Date() < deadline {
-            let message = try await receive()
+            let message = try await receive(until: deadline, describing: "the logon response")
             guard message.emsg == EMsg.clientLogOnResponse.rawValue else { continue }
 
             var eresult: Int32 = 0
@@ -281,7 +284,7 @@ final class SteamCMClient {
     func awaitLicenses(timeout: TimeInterval = 20) async throws -> [Licence] {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
-            let message = try await receive()
+            let message = try await receive(until: deadline, describing: "the licence list")
             guard message.emsg == EMsg.clientLicenseList.rawValue else { continue }
             return Self.licences(fromLicenseList: message.body)
         }
@@ -427,7 +430,14 @@ final class SteamCMClient {
                 }
             }
         }
-        try await inheritDemoTags(&outcome)
+        // Optional: without it the demos are untagged, which is where they were before. It is
+        // the step Steam was seen not to answer, so it is bounded short and never fails the
+        // library.
+        do {
+            try await inheritDemoTags(&outcome)
+        } catch {
+            SteamLog.log("demos: left untagged (\(error.localizedDescription))")
+        }
         return outcome
     }
 
@@ -463,7 +473,7 @@ final class SteamCMClient {
                 body.message(2, app.data)
             }
             let trees = try await picsProductInfo(body: body.data, field: 1,
-                                                  expecting: batch.count)
+                                                  expecting: batch.count, timeout: 15)
             for (appID, tree) in trees {
                 if Self.looksLowEnd(tree) { lowEnd.insert(appID) }
                 if Self.looksVisualNovel(tree) { vn.insert(appID) }
@@ -544,16 +554,22 @@ final class SteamCMClient {
     /// Sends one PICS product-info request and collects every response Steam
     /// splits it across, keyed by id.
     private func picsProductInfo(body: Data, field: Int, expecting count: Int,
-                                 isPackage: Bool = false) async throws -> [UInt32: SteamKeyValue] {
+                                 isPackage: Bool = false,
+                                 timeout: TimeInterval = 60) async throws -> [UInt32: SteamKeyValue] {
         let jobID = nextJobID
         nextJobID += 1
         try await send(emsg: .clientPICSProductInfoRequest, body: body,
                        steamID: steamID, jobIDSource: jobID)
 
         var trees: [UInt32: SteamKeyValue] = [:]
-        let deadline = Date().addingTimeInterval(60)
+        let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
-            let message = try await receive()
+            let message: Message
+            do {
+                message = try await receive(until: deadline, describing: "the product info response")
+            } catch CMError.timedOut(_) where !trees.isEmpty {
+                return trees                                  // what arrived, as below
+            }
             guard message.emsg == EMsg.clientPICSProductInfoResponse.rawValue else { continue }
 
             var target: UInt64 = 0
@@ -775,7 +791,7 @@ final class SteamCMClient {
     /// Unlike the numbered messages, these are addressed by name in the header's
     /// `target_job_name` and all come back as `ServiceMethodResponse`, so the
     /// job id is the only thing distinguishing one reply from another.
-    private func serviceMethod(_ name: String, body: Data,
+    func serviceMethod(_ name: String, body: Data,
                                describing what: String,
                                timeout: TimeInterval = 20) async throws -> Message {
         let jobID = nextJobID
@@ -785,7 +801,7 @@ final class SteamCMClient {
 
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
-            let message = try await receive()
+            let message = try await receive(until: deadline, describing: what)
             guard message.emsg == EMsg.serviceMethodResponse.rawValue else { continue }
 
             var target: UInt64 = 0
@@ -817,7 +833,7 @@ final class SteamCMClient {
 
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
-            let message = try await receive()
+            let message = try await receive(until: deadline, describing: what)
             guard message.emsg == expecting.rawValue else { continue }
             // jobid_target on the reply is the jobid_source we sent.
             var reader = ProtoWire.Reader(message.header)
@@ -829,6 +845,11 @@ final class SteamCMClient {
             return message
         }
         throw CMError.timedOut(what)
+    }
+
+    /// Sends a message Steam does not answer (the games-played report).
+    func post(_ emsg: EMsg, body: Data) async throws {
+        try await send(emsg: emsg, body: body, steamID: steamID)
     }
 
     // MARK: - Framing
@@ -891,6 +912,35 @@ final class SteamCMClient {
     /// it is worth it. Unwrapping here means nothing above this line has to know
     /// that happens.
     private var pending: [Message] = []
+
+    /// `receive()`, ended at `deadline`.
+    ///
+    /// The waits above look at the clock only when a message arrives, so a reply Steam never
+    /// sends was waited for forever: after sign-in the library sat on one PICS request and
+    /// showed nothing. A socket read cannot be cancelled, so at the deadline the connection is
+    /// dropped -- the read throws, and the wait reports the timeout. The client is done after
+    /// that, as after any other failure.
+    private var deadlinePassed = false
+    private func receive(until deadline: Date, describing what: String) async throws -> Message {
+        if !pending.isEmpty { return try await receive() }
+        let wait = deadline.timeIntervalSinceNow
+        guard wait > 0 else { throw CMError.timedOut(what) }
+        deadlinePassed = false
+        let watchdog = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            guard !Task.isCancelled, let self else { return }
+            self.deadlinePassed = true
+            SteamLog.log("no reply in time: \(what)")
+            self.disconnect()
+        }
+        defer { watchdog.cancel() }
+        do {
+            return try await receive()
+        } catch {
+            if deadlinePassed { throw CMError.timedOut(what) }
+            throw error
+        }
+    }
 
     private func receive() async throws -> Message {
         while true {

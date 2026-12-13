@@ -66,6 +66,7 @@
 "app_filter_application" = "Anwendung";
 "app_filter_tool" = "Tool";
 "app_filter_demo" = "Demo";
+"app_filter_32bit_only" = "32-bit games only";
 "system_menu_title" = "System";
 "settings_text" = "Einstellungen";
 "app_downloads" = "Downloads";
@@ -228,3 +229,21 @@
 "settings_interface_show_gamepad_hints_subtitle" = "Zeigt die Leiste mit Controller-Tastenhinweisen am unteren Bildschirmrand an";
 "settings_interface_swap_face_buttons_title" = "Aktionstasten tauschen";
 "settings_interface_swap_face_buttons_subtitle" = "A↔B- und X↔Y-Tastensymbole tauschen";
+
+/* GameNative32: the Compatibility tab (CompatibilityPane) */
+"tab_compatibility" = "Compatibility";
+"compat_summary %@ %lld" = "Updated %1$@ · %2$lld games";
+"compat_note" = "How each game runs on this app's engine. A game that is not listed has not been tested yet.";
+"compat_cached" = "Showing the last list downloaded; it could not be refreshed.";
+"compat_loading" = "Loading the compatibility list…";
+"compat_unavailable" = "Could not load the compatibility list";
+"compat_retry" = "Try again";
+"compat_filter_all" = "All";
+"compat_in_library" = "In library";
+"compat_no_matches" = "No games match";
+"compat_contribute" = "Compatibility list on GitHub";
+"compat_status_playable" = "Playable";
+"compat_status_in_menu" = "In menu";
+"compat_status_intro" = "Intro";
+"compat_status_boots" = "Boots";
+"compat_status_unplayable" = "Unplayable";

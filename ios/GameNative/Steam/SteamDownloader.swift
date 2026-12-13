@@ -21,6 +21,8 @@ actor SteamDownloader {
         case manifestUnreadable
         case chunkProbeFailed(String)
         case fileIncomplete(String)
+        /// The game's programs are 64-bit and this build runs 32-bit games only: the one read.
+        case only64Bit(String)
 
         var errorDescription: String? {
             switch self {
@@ -34,6 +36,8 @@ actor SteamDownloader {
                 return "A test piece of this game could not be unpacked, so the download was not started: \(why)"
             case .fileIncomplete(let path):
                 return "\(path) did not download completely."
+            case .only64Bit(let program):
+                return WindowsArch.refusal(program)
             }
         }
     }
@@ -98,6 +102,7 @@ actor SteamDownloader {
     func download(appID: UInt32,
                   into destination: URL,
                   language: String = "english",
+                  thirtyTwoBitOnly: Bool = false,
                   matching: (@Sendable (String) -> Bool)? = nil,
                   onProgress: @escaping @Sendable (Progress) -> Void) async throws -> [String] {
         func report(_ progress: Progress) {
@@ -130,6 +135,15 @@ actor SteamDownloader {
             }
         }
         totalBytes = plan.reduce(0) { $0 + $1.files.reduce(Int64(0)) { $0 + Int64($1.size) } }
+
+        // A build that runs 32-bit games only reads the programs' first
+        // pieces and stops here when they are 64-bit, before a byte of the
+        // game is fetched. A partial download (`matching`) is a runtime's
+        // files, not a game.
+        if thirtyTwoBitOnly && matching == nil {
+            report(Progress(stage: "Checking that this is a 32-bit game", bytesTotal: totalBytes))
+            try await requireThirtyTwoBit(plan: plan, launchOrder: launchOrder, hosts: hosts)
+        }
 
         // The probe: one real chunk, all the way through, before anything is
         // committed to disk.
@@ -227,6 +241,38 @@ actor SteamDownloader {
                      + (launchOrder.isEmpty ? "(appinfo names nothing)"
                                             : launchOrder.joined(separator: ", ")))
         return (hosts, plan, totalBytes, launchOrder)
+    }
+
+    // MARK: - 32-bit only
+
+    /// Throws `only64Bit` when the programs Steam would launch -- or, when none of those can be
+    /// read, the game's other programs -- are all 64-bit (`WindowsArch.verdict`). Each program
+    /// is judged by its first chunk, which holds its header: a megabyte, not the game.
+    private func requireThirtyTwoBit(plan: Plan, launchOrder: [String], hosts: [String]) async throws {
+        func key(_ path: String) -> String { path.replacingOccurrences(of: "\\", with: "/").lowercased() }
+        var programs: [String: (depot: SteamDepot, key: Data, file: SteamCDN.ManifestFile)] = [:]
+        for entry in plan {
+            for file in entry.files where !file.isDirectory && key(file.path).hasSuffix(".exe") {
+                if programs[key(file.path)] == nil { programs[key(file.path)] = (entry.depot, entry.key, file) }
+            }
+        }
+        let launch = launchOrder.map(key).filter { programs[$0] != nil }
+        // The rest: shallowest first, then largest, eight at most.
+        let others = programs.keys.filter { !launch.contains($0) }
+            .sorted { a, b in
+                let da = a.filter { $0 == "/" }.count, db = b.filter { $0 == "/" }.count
+                return da != db ? da < db : (programs[a]!.file.size, a) > (programs[b]!.file.size, b)
+            }
+            .prefix(8)
+        let verdict = await WindowsArch.verdict(launch: launch, others: Array(others)) { path in
+            guard let p = programs[path], let first = p.file.chunks.min(by: { $0.offset < $1.offset }),
+                  first.offset == 0,
+                  let bytes = try? await self.chunk(first, depot: p.depot, key: p.key, hosts: hosts, startingAt: 0)
+            else { return nil }
+            return WindowsArch.of(header: bytes)
+        }
+        SteamLog.log("32-bit check: \(verdict)")
+        if case .only64Bit(let program) = verdict { throw DownloadError.only64Bit(program) }
     }
 
     // MARK: - Manifests
